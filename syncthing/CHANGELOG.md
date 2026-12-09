@@ -1,3 +1,6 @@
+# 2.2.0
+- Update Syncthing to v2.2.0
+
 # 2.1.6
 - Upgrade to Syncthing v2.1.6 (v2 release)
 - Update startup script for Syncthing v2 CLI syntax and disable port probing
