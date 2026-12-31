@@ -12,6 +12,8 @@ f.close()
 
 # MQTT Client
 CLIENT = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2, client_id=CONFIG['mqtt_broker'].get('client_id', "alarmdecoder"), clean_session=False)
+MQTT_CONNECT_ATTEMPTS = 7
+MQTT_RETRY_DELAY = 5
 
 # map for Paho acceptable TLS cert request options
 CERT_REQ_OPTIONS = {'none': ssl.CERT_NONE, 'required': ssl.CERT_REQUIRED}
@@ -124,12 +126,25 @@ def main():
             log("MQTT connection failed")
     CLIENT.on_connect = on_connect
 
-    try:
-        CLIENT.connect(CONFIG['mqtt_broker']['mqtt_addr'],
-                       CONFIG['mqtt_broker']['mqtt_port'], 60)
-    except Exception as ex:
-        log("Unable to connect to MQTT Broker: %s" % ex)
-        return
+    # The broker may still be starting when Home Assistant starts this add-on.
+    for attempt in range(1, MQTT_CONNECT_ATTEMPTS + 1):
+        try:
+            result = CLIENT.connect(CONFIG['mqtt_broker']['mqtt_addr'],
+                                    CONFIG['mqtt_broker']['mqtt_port'], 60)
+            if result == mqtt.MQTT_ERR_SUCCESS:
+                break
+            error = mqtt.error_string(result)
+        except Exception as ex:
+            # SSL errors are also OSErrors. Don't retry configuration errors.
+            if isinstance(ex, ssl.SSLError) or not isinstance(ex, OSError):
+                log("Unable to connect to MQTT Broker: %s" % ex)
+                return
+            error = ex
+        log("Unable to connect to MQTT Broker (attempt %d/%d): %s" %
+            (attempt, MQTT_CONNECT_ATTEMPTS, error))
+        if attempt == MQTT_CONNECT_ATTEMPTS:
+            return
+        time.sleep(MQTT_RETRY_DELAY)
 
     # Start the loop
     CLIENT.loop_start()
