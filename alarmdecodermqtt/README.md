@@ -34,6 +34,7 @@ I also use MQTT heavily in my system.
 This has very basic and rudimentary features:
 
 - An mqtt topic for each zone on/off payloads
+- A JSON topic for each zone with its state and timestamp
 - An mqtt topic for the panel with a json payload of all of the panel
   attributes, including `state` which produces a Home Assistant friendly state
 - Ability to define a list of zones that are on an expander board so that they
@@ -65,6 +66,13 @@ mqtt broker.
 
 __Zone State__ - is available at `<<mqtt_topic>>/zone/#` where # is the integer
 number of the zone.  The payload of this topic is either `ON` or `OFF`
+
+__Timestamped Zone State__ - `<<mqtt_topic>>/zone_json/<zone number>` carries
+the state and its timestamp in one message, for example
+`{"state": "ON", "timestamp": "2026-01-15T08:30:00+00:00"}`.
+The timestamp is the UTC time when AlarmDecoder updated the zone. It stays
+the same when the broker redelivers a retained message. Both zone topics
+use the same `retain` setting.
 
 __Panel State__ - is available at `<<mqtt_topic>>/panel` The payload of this
 topic is a JSON object where the `state` key outputs `triggered`,
@@ -105,6 +113,15 @@ binary_sensor window:
     availability_topic: "alarmdecoder/available"
     state_topic: "alarmdecoder/zone/4"
     device_class: "window"
+```
+
+To use the timestamped message instead, replace the window sensor's
+`state_topic` line with these three lines:
+
+```yaml
+    state_topic: "alarmdecoder/zone_json/4"
+    value_template: "{{ value_json.state }}"
+    json_attributes_topic: "alarmdecoder/zone_json/4"
 ```
 
 **Alarm Panel Entity**

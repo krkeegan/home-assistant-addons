@@ -1,6 +1,7 @@
 import time
 import json
 import ssl
+from datetime import datetime, timezone
 from alarmdecoder import AlarmDecoder
 from alarmdecoder.devices import SocketDevice
 import paho.mqtt.client as mqtt
@@ -185,6 +186,18 @@ def handle_read(device, data):
     global READ_TIMESTAMP
     READ_TIMESTAMP = time.time()
 
+def publish_zone(device, zone, state):
+    """Keep the plain state topic and publish the event time with the state."""
+    timestamp = device.get_zone(zone).timestamp
+    CLIENT.publish(CONFIG['mqtt_topic'] + "/zone/" + str(zone), payload=state,
+                   qos=0, retain=CONFIG['retain'])
+    attributes = {
+        "state": state,
+        "timestamp": datetime.fromtimestamp(timestamp, timezone.utc).isoformat()
+    }
+    CLIENT.publish(CONFIG['mqtt_topic'] + "/zone_json/" + str(zone),
+                   payload=json.dumps(attributes), qos=0, retain=CONFIG['retain'])
+
 def handle_zone_fault(device, zone):
     """
     Handles fault signals.
@@ -195,16 +208,14 @@ def handle_zone_fault(device, zone):
             not device.get_zone(zone).expander):
         device.get_zone(zone).expander = True
     log("Zone %s Fault." % zone)
-    CLIENT.publish(CONFIG['mqtt_topic'] + "/zone/" + str(zone), payload="ON",
-                   qos=0, retain=CONFIG['retain'])
+    publish_zone(device, zone, "ON")
 
 def handle_zone_restore(device, zone):
     """
     Handles fault signals.
     """
     log("Zone %s Clear." % zone)
-    CLIENT.publish(CONFIG['mqtt_topic'] + "/zone/" + str(zone), payload="OFF",
-                   qos=0, retain=CONFIG['retain'])
+    publish_zone(device, zone, "OFF")
 
 def handle_message(device, message):
     """
